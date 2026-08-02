@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rugrene Admin — Photo Manager</title>
+<style>
+  :root{ --charcoal:#17181A; --steel:#3B3F45; --silver:#C7CCD1; --bone:#EDEBE6; --blue:#2F8FFF; }
+  *{box-sizing:border-box;}
+  body{ font-family:'Segoe UI', Arial, sans-serif; background:var(--bone); color:var(--charcoal); margin:0; padding:24px; }
+  .wrap{max-width:900px; margin:0 auto;}
+  h1{font-size:22px; margin-bottom:4px;}
+  p.sub{color:#555; margin-bottom:24px; font-size:14px;}
+  .card{background:#fff; border:1px solid rgba(0,0,0,0.08); border-radius:8px; padding:20px; margin-bottom:24px;}
+  label{display:block; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:#555; margin-bottom:6px; margin-top:14px;}
+  input,select,textarea{width:100%; padding:10px; border:1px solid #ccc; border-radius:4px; font-size:14px;}
+  button{
+    margin-top:18px; background:var(--charcoal); color:var(--bone); border:none;
+    padding:12px 20px; border-radius:4px; font-size:14px; font-weight:600; cursor:pointer;
+  }
+  button:hover{background:#000;}
+  button.danger{background:#c0392b; padding:6px 12px; font-size:12px; margin:0;}
+  .row{display:flex; gap:14px;}
+  .row > div{flex:1;}
+  .gallery{display:grid; grid-template-columns:repeat(auto-fill, minmax(160px,1fr)); gap:14px;}
+  .g-item{position:relative; border-radius:6px; overflow:hidden; border:1px solid rgba(0,0,0,0.08);}
+  .g-item img{width:100%; height:140px; object-fit:cover; display:block;}
+  .g-meta{padding:8px; font-size:12px; background:#fff;}
+  .g-meta b{display:block; font-size:13px;}
+  .g-actions{padding:0 8px 10px;}
+  .msg{padding:10px 14px; border-radius:4px; font-size:13px; margin-bottom:16px; display:none;}
+  .msg.ok{background:#e6f7ec; color:#1a7a3d; display:block;}
+  .msg.err{background:#fdecea; color:#b3261e; display:block;}
+  .token-gate{max-width:360px; margin:80px auto;}
+</style>
+</head>
+<body>
+
+<div class="wrap" id="app">
+  <div id="gate" class="card token-gate">
+    <h1>Rugrene Admin</h1>
+    <p class="sub">Enter your admin token to manage portfolio photos.</p>
+    <label for="tokenInput">Admin Token</label>
+    <input type="password" id="tokenInput" placeholder="Paste token here">
+    <button onclick="saveToken()">Continue</button>
+  </div>
+
+  <div id="main" style="display:none;">
+    <h1>Photo Manager</h1>
+    <p class="sub">Upload and organize photos for the portfolio gallery. Changes appear on the live site immediately.</p>
+    <div id="msg" class="msg"></div>
+
+    <div class="card">
+      <h3>Upload a new photo</h3>
+      <form id="uploadForm">
+        <label>Photo</label>
+        <input type="file" id="fileInput" accept="image/*" required>
+
+        <div class="row">
+          <div>
+            <label>Title</label>
+            <input type="text" id="titleInput" placeholder="e.g. Modern Steel Gate" required>
+          </div>
+          <div>
+            <label>Category</label>
+            <select id="categoryInput">
+              <option value="fab">Metal Fabrication</option>
+              <option value="int">Interior Design</option>
+              <option value="cab">Custom Cabinetry</option>
+            </select>
+          </div>
+        </div>
+
+        <label>Caption / Location</label>
+        <input type="text" id="captionInput" placeholder="e.g. Karen, Nairobi">
+
+        <label style="display:flex; align-items:center; gap:8px; margin-top:14px;">
+          <input type="checkbox" id="featuredInput" style="width:auto;"> Feature this photo
+        </label>
+
+        <button type="submit">Upload Photo</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Current Photos</h3>
+      <div class="gallery" id="gallery"></div>
+    </div>
+
+    <button onclick="logout()" style="background:transparent; color:#c0392b; border:1px solid #c0392b;">Log out</button>
+  </div>
+</div>
+
+<script>
+  const API_BASE = window.location.origin; // same host as this admin page
+
+  function getToken(){ return localStorage.getItem('rugrene_admin_token'); }
+  function saveToken(){
+    const t = document.getElementById('tokenInput').value.trim();
+    if(!t) return;
+    localStorage.setItem('rugrene_admin_token', t);
+    showMain();
+  }
+  function logout(){
+    localStorage.removeItem('rugrene_admin_token');
+    document.getElementById('gate').style.display='block';
+    document.getElementById('main').style.display='none';
+  }
+  function showMsg(text, ok){
+    const el = document.getElementById('msg');
+    el.textContent = text;
+    el.className = 'msg ' + (ok ? 'ok' : 'err');
+    setTimeout(()=>{ el.className='msg'; }, 4000);
+  }
+
+  function showMain(){
+    document.getElementById('gate').style.display='none';
+    document.getElementById('main').style.display='block';
+    loadGallery();
+  }
+
+  async function loadGallery(){
+    const res = await fetch(`${API_BASE}/api/photos`);
+    const photos = await res.json();
+    const gallery = document.getElementById('gallery');
+    gallery.innerHTML = '';
+    if(photos.length === 0){
+      gallery.innerHTML = '<p style="color:#888; font-size:13px;">No photos yet — upload your first one above.</p>';
+      return;
+    }
+    const catLabels = {fab:'Fabrication', int:'Interior', cab:'Cabinetry'};
+    photos.forEach(p=>{
+      const div = document.createElement('div');
+      div.className = 'g-item';
+      div.innerHTML = `
+        <img src="${p.image_data}" alt="${p.title}">
+        <div class="g-meta"><b>${p.title}</b>${catLabels[p.category] || p.category}${p.featured ? ' · ★ Featured' : ''}</div>
+        <div class="g-actions"><button class="danger" onclick="deletePhoto('${p.id}')">Delete</button></div>
+      `;
+      gallery.appendChild(div);
+    });
+  }
+
+  async function deletePhoto(id){
+    if(!confirm('Delete this photo?')) return;
+    const res = await fetch(`${API_BASE}/api/photos/${id}`, {
+      method:'DELETE',
+      headers:{ 'Authorization': `Bearer ${getToken()}` }
+    });
+    if(res.ok){ showMsg('Photo deleted.', true); loadGallery(); }
+    else { showMsg('Delete failed — check your admin token.', false); }
+  }
+
+  document.getElementById('uploadForm').addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const file = document.getElementById('fileInput').files[0];
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('title', document.getElementById('titleInput').value);
+    fd.append('category', document.getElementById('categoryInput').value);
+    fd.append('caption', document.getElementById('captionInput').value);
+    fd.append('featured', document.getElementById('featuredInput').checked);
+
+    const res = await fetch(`${API_BASE}/api/photos`, {
+      method:'POST',
+      headers:{ 'Authorization': `Bearer ${getToken()}` },
+      body: fd
+    });
+
+    if(res.ok){
+      showMsg('Photo uploaded successfully.', true);
+      e.target.reset();
+      loadGallery();
+    } else {
+      const err = await res.json().catch(()=>({detail:'Upload failed'}));
+      showMsg(err.detail || 'Upload failed — check your admin token.', false);
+    }
+  });
+
+  if(getToken()) showMain();
+</script>
+</body>
+</html>
